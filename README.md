@@ -6,9 +6,7 @@ The LLM only turns a request into a structured intent. Whether money moves is de
 fully tested policy layer. Payments go through the
 [Idempotent Payout & Transfer Service](https://github.com/rohangarg27/Idempotent-Payout-Transfer-Service-) as a tool.
 
-![CI](https://github.com/rohangarg27/REPO_NAME/actions/workflows/ci.yml/badge.svg)
-
-<!-- Replace REPO_NAME above with this repository's name. -->
+![CI](https://github.com/rohangarg27/Agentic-Checkout-Sandbox/actions/workflows/ci.yml/badge.svg)
 
 ## Features
 - **3 agents**: search, cart and payment, coordinated by an orchestrator
@@ -127,7 +125,10 @@ python -m agentic_checkout.cli "buy budget headphones"     # cheapest match is a
 GEMINI_API_KEY=... python -m agentic_checkout.cli --llm "get me a keyboard under $90"
 ```
 
-Use `--payout-url` to point at a payout service that is not on `localhost:8000`.
+Use `--payout-url` to point at a payout service that is not on `localhost:8000`, and `--audit-log` to change where
+the audit log is written. Set `LLM_MODEL` to use a different LiteLLM model.
+
+A payout that cannot be confirmed as `SETTLED` (service down, or rolled back) is reported as `PAYMENT_FAILED`.
 
 ## Testing
 
@@ -143,15 +144,16 @@ and audit completeness. Tests use an `httpx.MockTransport`, so the payout servic
 
 | Scenario | Outcome |
 |---|---|
-| Overspend attempt blocked | _TODO_ |
-| Non-allow-listed merchant blocked | _TODO_ |
-| Approval gate triggered / denied | _TODO_ |
-| Tests / coverage | _TODO_ |
+| Overspend attempt blocked | `BLOCKED`, no payout request sent |
+| Non-allow-listed merchant blocked | `BLOCKED`, no payout request sent |
+| Approval gate triggered / denied | `PAID` if approved; `REJECTED_BY_HUMAN` with no payout request if denied |
+| Tests / coverage | 80 tests, 99% coverage |
 
 ## Project structure
 
 ```
 agentic_checkout/
+  models.py          shared data types
   planner.py         RuleBasedPlanner and LLMPlanner (LiteLLM)
   agents.py          SearchAgent, CartAgent, PaymentAgent
   policy.py          deterministic policy engine
@@ -167,5 +169,5 @@ tests/               pytest suite
 ## Design notes
 - **The LLM is not the safety layer.** Models can be talked into things, so the planner only produces an intent and plain code decides whether to pay.
 - **Blocked purchases never reach the payment API.** The tests assert the payout client is not called.
-- **Idempotent checkout.** The payment agent derives the idempotency key from the item and amount, so a retried checkout cannot pay twice.
+- **Idempotent checkout.** The payment agent derives the idempotency key from the item and amount, so a retried checkout cannot pay twice. The trade-off: deliberately buying the same item again at the same price also returns the original payout.
 - **Cheapest-match cart.** The cart agent picks the lowest-priced match, which is why "budget headphones" resolves to an unlisted merchant and is blocked.
